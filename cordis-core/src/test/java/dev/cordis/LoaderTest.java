@@ -67,7 +67,7 @@ class LoaderTest {
         assertEquals(1, bLoads.get());
         assertEquals(1, aConfig.get());
 
-        // config update: no remount, fiber.update restarts the same plugin
+        // 配置更新:不重挂载,同一插件经 fiber.update 重启
         loader.load(List.of(
                 Entry.of("a", "mod-a").config(2).build(),
                 Entry.of("b", "mod-b").build()));
@@ -75,7 +75,7 @@ class LoaderTest {
         assertEquals(2, aConfig.get());
         assertEquals(1, bLoads.get()); // untouched entry is not restarted
 
-        // removal
+        // 删除条目
         loader.load(List.of(Entry.of("a", "mod-a").config(2).build()));
         assertEquals(List.of("a"), loader.ids());
     }
@@ -148,14 +148,14 @@ class LoaderTest {
         loader.load(List.of(Entry.of("s", "strict").config(3).build()));
         assertEquals(FiberState.ACTIVE, loader.mounted("s").fiber.state);
 
-        // an invalid update is rejected up-front: the loader logs it and the fiber
-        // keeps running the old config
+        // 无效更新被提前拒绝:loader 记录日志,fiber
+        // 继续用旧配置运行
         loader.load(List.of(Entry.of("s", "strict").config(99).build()));
         assertEquals(FiberState.ACTIVE, loader.mounted("s").fiber.state);
         assertEquals(3, loader.mounted("s").fiber.getEffectiveConfig());
         assertThrows(ValidationException.class, () -> loader.mounted("s").fiber.update(99));
 
-        // mounting with an invalid initial config lands the fiber in FAILED
+        // 挂载时初始配置就非法,fiber 直接进入 FAILED
         loader.load(List.of(Entry.of("s2", "strict").config(99).build()));
         assertEquals(FiberState.FAILED, loader.mounted("s2").fiber.state);
         assertThrows(ValidationException.class, () -> loader.mounted("s2").fiber.await());

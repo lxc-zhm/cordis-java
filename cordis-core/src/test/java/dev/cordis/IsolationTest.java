@@ -61,7 +61,7 @@ class IsolationTest {
         assertEquals(List.of(), logB);
 
         a.plugin(provider("A2")).await();
-        // only scope-a's consumer resolves the new provider
+        // 只有 scope-a 的消费者解析到新的提供者
         assertEquals(List.of("see:A2"), logA);
         assertEquals(List.of(), logB);
 
@@ -87,7 +87,7 @@ class IsolationTest {
         RealmKey joined = RealmKey.shared("tenant-1");
         dev.cordis.core.runtime.Context a = root.isolate("svc", joined);
         dev.cordis.core.runtime.Context b = root.isolate("svc", joined);
-        // a and b share the realm: one provider satisfies both
+        // a 和 b 共享同一个域:一个提供者就能同时满足两边
         b.plugin(provider("shared")).await();
         Fiber consumer = a.plugin(consumer(new java.util.ArrayList<>()));
         assertEquals(FiberState.ACTIVE, consumer.state);

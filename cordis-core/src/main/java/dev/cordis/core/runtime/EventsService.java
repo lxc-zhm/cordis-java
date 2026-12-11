@@ -31,8 +31,11 @@ public final class EventsService {
      * 一条监听器登记:注册所在的上下文 + 回调。
      */
     static final class Hook {
+        /** 注册监听器的上下文:冒泡匹配的锚点。 */
         final Context ctx;
+        /** 回调本体。 */
         final Listener listener;
+        /** 全局监听器:不受冒泡规则限制,任何上下文发出的事件都收。 */
         boolean global;
 
         Hook(Context ctx, Listener listener) {
@@ -41,7 +44,9 @@ public final class EventsService {
         }
     }
 
+    /** 所属根上下文:日志与根串行化都走它。 */
     private final Context root;
+    /** 事件名 → 监听器登记列表(挂载顺序)。 */
     private final Map<String, List<Hook>> hooks = new HashMap<>();
 
     EventsService(Context root) {
@@ -135,7 +140,7 @@ public final class EventsService {
     }
 
     /**
-     * Start every listener before awaiting completion; wait for all even if one fails.
+     * 先发起全部监听器,再等待完成;有人失败也不打断其余,等齐所有结果。
      */
     public java.util.concurrent.CompletionStage<Void> parallelAsync(Context from, String name, Object... args) {
         List<java.util.concurrent.CompletableFuture<?>> tasks = new ArrayList<>();

@@ -35,7 +35,7 @@ class ServiceAccessTest {
     @Test
     void undeclaredAccessFromPluginContextThrows() {
         dev.cordis.core.runtime.Context root = dev.cordis.core.runtime.Context.createRoot();
-        // provider is a PLUGIN fiber: its binding is not ambient authority
+        // 提供者是普通插件 fiber:它的绑定不是全局可用的权威
         root.plugin(new Plugin() {
             @Override
             public String name() {
@@ -54,7 +54,7 @@ class ServiceAccessTest {
                 return null;
             }
         }).await();
-        // the consumer never declared `svc`: access is rejected even though it is provided
+        // 消费者从未声明 svc:即使服务已提供,访问也被拒绝
         CordisException e = assertThrows(CordisException.class, () -> fiber.ctx.get("svc"));
         assertEquals(CordisException.Code.UNDECLARED_ACCESS, e.getCode());
     }
@@ -76,7 +76,7 @@ class ServiceAccessTest {
             }
         });
         assertEquals(dev.cordis.core.runtime.FiberState.PENDING, fiber.state);
-        // the fiber declares svc but has not loaded: access fails with INACTIVE_ACCESS
+        // fiber 声明了 svc 但尚未加载:访问以 INACTIVE_ACCESS 失败
         dev.cordis.core.CordisException e = assertThrows(dev.cordis.core.CordisException.class,
                 () -> fiber.ctx.get("svc"));
         assertEquals(CordisException.Code.INACTIVE_ACCESS, e.getCode());
@@ -105,7 +105,7 @@ class ServiceAccessTest {
                 return null;
             }
         }).await();
-        // another fiber may not set it
+        // 其他 fiber 不得修改它
         assertThrows(CordisException.class, () -> root.set("state", "x"));
         assertThrows(CordisException.class, () -> root.set("never-provided", "x"));
     }

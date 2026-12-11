@@ -3,7 +3,7 @@ package dev.cordis.core.effect;
 import java.util.concurrent.CompletionStage;
 
 /**
- * Cleanup whose completion is part of the owning fiber's lifecycle.
+ * 异步清理:其完成属于所属 fiber 生命周期的一部分。
  */
 @FunctionalInterface
 public interface AsyncDisposable extends Disposable {

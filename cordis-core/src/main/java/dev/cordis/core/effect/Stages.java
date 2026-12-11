@@ -3,7 +3,7 @@ package dev.cordis.core.effect;
 import java.util.concurrent.*;
 
 /**
- * Small completion helpers shared by lifecycle and effects.
+ * 生命周期与效应共用的 {@link CompletionStage} 小工具。
  */
 public final class Stages {
     private Stages() {
@@ -14,8 +14,9 @@ public final class Stages {
     }
 
     public static Throwable cause(Throwable error) {
-        while ((error instanceof CompletionException || error instanceof ExecutionException) && error.getCause() != null)
+        while ((error instanceof CompletionException || error instanceof ExecutionException) && error.getCause() != null) {
             error = error.getCause();
+        }
         return error;
     }
 
@@ -27,7 +28,9 @@ public final class Stages {
 
     public static CompletionStage<Void> dispose(Disposable disposable) {
         try {
-            if (disposable instanceof AsyncDisposable async) return async.disposeAsync();
+            if (disposable instanceof AsyncDisposable async) {
+                return async.disposeAsync();
+            }
             disposable.dispose();
             return done();
         } catch (Throwable error) {

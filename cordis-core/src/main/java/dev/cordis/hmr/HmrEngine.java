@@ -30,6 +30,7 @@ import java.util.Set;
  */
 public final class HmrEngine {
 
+    /** 引擎的诊断日志器。 */
     private static final Logger log = new LoggerServiceHolder().logger;
 
     private HmrEngine() {
@@ -45,6 +46,7 @@ public final class HmrEngine {
      * 简单的控制台日志器(引擎是静态工具类;宿主可自行包装)。
      */
     private static final class LoggerServiceHolder {
+        /** 引擎共用的控制台日志器。 */
         final Logger logger = new dev.cordis.core.runtime.LoggerService().logger("hmr");
     }
 
@@ -142,7 +144,7 @@ public final class HmrEngine {
         synchronized (loader) {
             Map<String, Plugin> backup = new java.util.LinkedHashMap<>();
             Map<String, Plugin> replacements = new java.util.LinkedHashMap<>();
-            // Import every candidate before withdrawing any working instance.
+            // 先把所有候选都引入,再撤下任何正在运行的实例。
             for (String id : new LinkedHashSet<>(staleIds)) {
                 ComponentLoader.Mounted mounted = loader.mounted(id);
                 if (mounted == null || mounted.fiber == null || mounted.entry.disabled) continue;
@@ -155,7 +157,7 @@ public final class HmrEngine {
                 for (String id : backup.keySet()) loader.detachForReload(id);
                 for (var entry : replacements.entrySet()) loader.remount(entry.getKey(), entry.getValue());
             } catch (Throwable failure) {
-                // First remove ALL candidates; only then restore old providers and consumers.
+                // 先移除全部候选,然后才恢复旧的提供者与消费者。
                 for (String id : backup.keySet()) {
                     try {
                         loader.detachForReload(id);

@@ -7,10 +7,12 @@ import java.time.Duration;
 import java.util.concurrent.*;
 
 /**
- * Timers and rate-limited callbacks are effects of the CALLING fiber.
+ * 定时器与限流回调都算调用方 fiber 的效应(经 ctx.get 取得视图后,每个定时器归调用者所有)。
  */
 public final class TimerService implements ContextualService<TimerService> {
+    /** 服务注册所在的(提供者)上下文;定时器效应都登记在调用方 fiber 上。 */
     private final Context context;
+    /** 共享的单线程调度器(daemon),所有定时器都从它触发。 */
     private final ScheduledExecutorService scheduler;
 
     public TimerService(Context owner) {
@@ -68,11 +70,17 @@ public final class TimerService implements ContextualService<TimerService> {
     }
 
     public final class ControlledCallback implements Runnable, AutoCloseable {
+        /** 被包装的回调。 */
         private final Runnable callback;
+        /** 防抖延迟/节流周期。 */
         private final Duration delay;
+        /** true = 节流(周期内只执行第一次),false = 防抖(静默期后执行最后一次)。 */
         private final boolean throttle;
+        /** 当前挂起的定时器句柄;防抖重置、节流占用时存在。 */
         private Disposable pending;
+        /** 登记在调用方 fiber 上的所有权效应:fiber 卸载时自动取消挂起回调。 */
         private final Disposable ownership;
+        /** 已关闭(手动 close 或所属 fiber 卸载)。 */
         private boolean closed;
 
         private ControlledCallback(Runnable callback, Duration delay, boolean throttle) {
@@ -113,7 +121,7 @@ public final class TimerService implements ContextualService<TimerService> {
     }
 
     /**
-     * Trailing-edge throttle: one invocation per interval, using the first request.
+     * 后沿节流:每个周期只执行一次,以周期内的第一个请求为准。
      */
     public ControlledCallback throttle(Runnable callback, Duration delay) {
         return new ControlledCallback(callback, delay, true);

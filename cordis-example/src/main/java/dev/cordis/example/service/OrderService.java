@@ -8,23 +8,31 @@ import dev.cordis.example.persistence.CommerceDatabase;
 import java.time.Instant;
 import java.util.*;
 
-/** Checkout orchestration with stock reservation, idempotent payment and explicit business compensation. */
+/** 结算编排:预占库存、幂等支付,以及显式的业务补偿。 */
 public final class OrderService extends Service implements ContextualService<OrderService> {
+    /** 提供者侧共享状态:所有调用方视图共用同一份。 */
     private static final class Runtime {
+        /** 提供者上下文:结算完成后从这里派发 order/paid 事件。 */
         final Context provider;
+        /** 持久层。 */
         final CommerceDatabase database;
+        /** 库存服务。 */
         final InventoryService inventory;
+        /** 沙箱支付服务。 */
         final PaymentService payments;
+        /** 当前定价策略。 */
         final PricingPolicy pricing;
+        /** 结算是否可用(插件卸载时置 false,等于显式的业务补偿)。 */
         boolean active = true;
         Runtime(Context provider, CommerceDatabase db, InventoryService inventory, PaymentService payments, PricingPolicy pricing) {
             this.provider = provider; this.database = db; this.inventory = inventory; this.payments = payments; this.pricing = pricing;
         }
     }
+    /** 共享运行时:所有上下文视图委托给它。 */
     private final Runtime runtime;
     public OrderService(Context ctx, CommerceDatabase db, InventoryService inventory, PaymentService payments, PricingPolicy pricing) {
         super(ctx, "orders"); runtime = new Runtime(ctx, db, inventory, payments, pricing);
-        // Only runtime availability is reverted. Persisted orders and payment records are business history.
+        // 撤销的只是运行时可用性;已持久化的订单与支付记录属于业务历史。
         ctx.effect(c -> (Disposable) () -> { synchronized (runtime) { runtime.active = false; } }, "checkout availability");
     }
     private OrderService(Context caller, Runtime runtime) { super(caller, "orders", false); this.runtime = runtime; }
@@ -33,7 +41,7 @@ public final class OrderService extends Service implements ContextualService<Ord
     public Order checkout(Checkout request) {
         Order result;
         synchronized (runtime) { result = checkoutLocked(request); }
-        // Publish after releasing the business lock: a lifecycle teardown may be waiting for this operation.
+        // 先释放业务锁再发事件:生命周期卸载可能正在等待本次操作。
         runtime.provider.emit("order/paid", new OrderPaid(runtime.database.tenantId(), result.id()));
         return result;
     }
@@ -70,8 +78,8 @@ public final class OrderService extends Service implements ContextualService<Ord
             });
             throw declined;
         }
-        // If this commit fails, the durable pending order and captured receipt remain recoverable.
-        // Retrying uses the same payment id; it never charges again or changes the historical quote.
+        // 若本次提交失败,持久化的待支付订单与已捕获回执仍可恢复。
+        // 重试沿用同一支付 id:绝不重复扣款,也不改动历史报价。
         Order paid = runtime.database.transaction(tx -> {
             Order current = tx.order(reserved.id());
             Order value = current.status() == OrderStatus.PAID ? current : current.paid(captured.id());

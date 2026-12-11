@@ -1,15 +1,16 @@
 package dev.cordis.core.coeffect;
 
+import dev.cordis.core.CordisException;
+import dev.cordis.core.effect.Disposable;
 import dev.cordis.core.runtime.Context;
 import dev.cordis.core.runtime.Fiber;
 import dev.cordis.core.runtime.FiberState;
 import dev.cordis.core.runtime.PluginRuntime;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 
 /**
  * 服务仓库:整个应用的服务绑定都存这里(挂在根上下文上)。
@@ -20,6 +21,7 @@ import java.util.function.BiPredicate;
  */
 public final class ReflectService {
 
+    /** 所属的根上下文:串行化锁与注册表、事件总线都在根上。 */
     final Context root;
 
     /**
@@ -30,21 +32,26 @@ public final class ReflectService {
      * 服务绑定表:key 是隔离域,value 是绑定。
      */
     final Map<RealmKey, Impl> store = new LinkedHashMap<>();
+    /** 计算属性表:名字 → 读写器,与普通绑定共用一个名字空间。 */
     private final Map<String, Accessor> accessors = new LinkedHashMap<>();
 
-    /** Computed context properties; service forwarding must resolve through the caller. */
-    public record Accessor(java.util.function.Function<Context, Object> read,
-                           java.util.function.BiConsumer<Context, Object> write) { }
+    /**
+     * 计算属性(ctx.accessor);服务转发必须经由调用方解析。
+     */
+    public record Accessor(Function<Context, Object> read, BiConsumer<Context, Object> write) {
+    }
 
-    public Accessor accessor(String name) { return accessors.get(name); }
+    public Accessor accessor(String name) {
+        return accessors.get(name);
+    }
 
-    public dev.cordis.core.effect.Disposable accessor(Context owner, String name,
-            java.util.function.Function<Context, Object> read,
-            java.util.function.BiConsumer<Context, Object> write) {
-        java.util.Objects.requireNonNull(read);
+    public Disposable accessor(Context owner, String name,
+                               Function<Context, Object> read,
+                               BiConsumer<Context, Object> write) {
+        Objects.requireNonNull(read);
         return owner.effect(ctx -> {
             if (accessors.containsKey(name) || store.values().stream().anyMatch(impl -> impl.name.equals(name)))
-                throw new dev.cordis.core.CordisException(dev.cordis.core.CordisException.Code.DUPLICATE_PROVIDE, "Property already declared: " + name);
+                throw new CordisException(CordisException.Code.DUPLICATE_PROVIDE, "Property already declared: " + name);
             Accessor property = new Accessor(read, write);
             accessors.put(name, property);
             return (dev.cordis.core.effect.Disposable) () -> accessors.remove(name, property);

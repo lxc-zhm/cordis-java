@@ -88,7 +88,7 @@ mvn -pl cordis-core org.codehaus.mojo:exec-maven-plugin:3.2.0:java \
   -Dexec.args="examples/hot-reload/cordis.yaml examples/hot-reload/plugins --watch"
 ```
 
-三个参数各司其由：第一个是 [examples/hot-reload/cordis.yaml](examples/hot-reload/cordis.yaml#L1-L4)（声明组件 `id: hello`、源码 `url: HelloPlugin.java` 与初始 `config`），第二个是源码目录（内含 [examples/hot-reload/plugins/HelloPlugin.java](examples/hot-reload/plugins/HelloPlugin.java)），第三个 `--watch` 开启文件监听。这条命令没有走示例模块的默认主类，而是直接指定了 cordis-core 中的 `CordisApplication` 并通过 `-Dexec.mainClass` 覆盖。热更新背后的动态编译与 ClassLoader 隔离机制见 [JavaModuleResolver：JDK 动态编译与逐代 ClassLoader 隔离](17-javamoduleresolver-jdk-dong-ti-bian-yi-yu-zhu-dai-classloader-ge-chi)，演示应用细节见 [热更新演示应用：CordisApplication 与 examples/hot-reload](25-re-geng-xin-yan-shi-ying-yong-cordisapplication-yu-examples-hot-reload)。
+三个参数各司其职：第一个是 [examples/hot-reload/cordis.yaml](examples/hot-reload/cordis.yaml#L1-L4)（声明组件 `id: hello`、源码 `url: HelloPlugin.java` 与初始 `config`），第二个是源码目录（内含 [examples/hot-reload/plugins/HelloPlugin.java](examples/hot-reload/plugins/HelloPlugin.java)），第三个 `--watch` 开启文件监听。这条命令没有走示例模块的默认主类，而是直接指定了 cordis-core 中的 `CordisApplication` 并通过 `-Dexec.mainClass` 覆盖。热更新背后的动态编译与 ClassLoader 隔离机制见 [JavaModuleResolver：JDK 动态编译与逐代 ClassLoader 隔离](17-javamoduleresolver-jdk-dong-ti-bian-yi-yu-zhu-dai-classloader-ge-chi)，演示应用细节见 [热更新演示应用：CordisApplication 与 examples/hot-reload](25-re-geng-xin-yan-shi-ying-yong-cordisapplication-yu-examples-hot-reload)。
 
 Sources: [README.md](README.md#L23-L27), [examples/hot-reload/cordis.yaml](examples/hot-reload/cordis.yaml#L1-L4)
 

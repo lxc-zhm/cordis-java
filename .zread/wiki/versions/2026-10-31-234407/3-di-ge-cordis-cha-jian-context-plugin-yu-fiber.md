@@ -34,7 +34,7 @@ classDiagram
 
 Sources: [Plugin.java](cordis-core/src/main/java/dev/cordis/core/Plugin.java#L1-L85), [Context.java](cordis-core/src/main/java/dev/cordis/core/runtime/Context.java#L16-L27), [Fiber.java](cordis-core/src/main/java/dev/cordis/core/runtime/Fiber.java#L16-L44)
 
-## 宣言式编程：Plugin 的三个回答
+## 声明式编程：Plugin 的三个回答
 
 一个 Plugin 本质上回答三个问题，框架据此自动编排启动与卸载：
 

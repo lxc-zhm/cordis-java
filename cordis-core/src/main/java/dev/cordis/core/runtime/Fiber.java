@@ -9,35 +9,61 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 /**
- * One component instance. All lifecycle mutations are serialized by the root context.
+ * 一个组件实例。所有生命周期变更都由根上下文串行化。
  */
 public final class Fiber {
     static final String INACTIVE = "__INACTIVE__";
+    /** 实例编号:撤销(retire)时置 null,作为"已失效"守卫;根 fiber 固定为 0。 */
     public volatile Long uid;
+    /** 构造时所在的父上下文。 */
     public final Context parentCtx;
+    /** 本实例专属的子上下文(根 fiber 则直接用根上下文)。 */
     public final Context ctx;
+    /** 依赖声明:服务名 → 拦截元数据(来自 {@link Plugin#injections()})。 */
     public final Map<String, Object> inject;
+    /** 所属的插件运行时(注册表分组);根 fiber 为 null。 */
     public final PluginRuntime runtime;
+    /** 插件定义。 */
     public final Plugin plugin;
+    /** 已提交生效的依赖视图:服务名 → 绑定;卸载期间置 null,撤销期间仍可读取旧依赖。 */
     public volatile Map<String, Impl> store;
+    /** 当前生效配置(经过事件与校验器处理)。 */
     public volatile Object config;
+    /** 原始配置(未经校验)。 */
     public volatile Object rawConfig;
+    /** 生命周期六态。 */
     public volatile FiberState state = FiberState.PENDING;
+    /** 期望的组合标识(revision + 各依赖的绑定 uid);依赖不全时为 INACTIVE。 */
     public volatile String target = INACTIVE;
+    /** 已生效的组合标识:与 target 相等即稳定;启动失败或卸载后回到 INACTIVE。 */
     private String epoch = INACTIVE;
+    /** 生命周期修订号:restart/update 时递增,强制组合标识变化以触发重载。 */
     private long revision;
+    /** 是否有生命周期转换(装载/卸载)正在进行;drive() 的重入守卫。 */
     private boolean running;
+    /** 是否处于已装载路径:决定 drive() 先卸载还是先装载。 */
     private boolean loaded;
+    /** 最近一次启动/建立失败的原因;非 null 即 FAILED,由 restart/update 清除。 */
     private Throwable error;
+    /** 当前转换稳定完成的 Future:await() 等的就是它。 */
     private CompletableFuture<Void> stable = Stages.done();
+    /** 撤销本实例(retire)的完成阶段;保证幂等。 */
     private CompletionStage<Void> retirement;
+    /** 最近一次 update 的完成阶段:awaitAsync 会顺带等待它。 */
     private CompletableFuture<Void> updateBarrier = Stages.done();
+    /** 在父 fiber 上登记的挂载效应:把本实例加入运行时,并在父撤销时触发本实例 retire。 */
     private Disposable retireHandle;
+    /** 依赖检查的暂存结果:服务名 → 候选绑定;全部命中才算依赖齐。 */
     private final Map<String, Impl> pendingStore = new LinkedHashMap<>();
+    /** 本实例的全部效应记录(含 apply 返回体)。 */
     private final List<EffectRecord> records = new ArrayList<>();
+    /** 效应元数据的嵌套栈:登记期间构建诊断树。 */
     private final Deque<EffectMeta> metaStack = new ArrayDeque<>();
+    /** 本实例提供的绑定:卸载前先等消费者排空。 */
     private final Set<Impl> provisions = new LinkedHashSet<>();
+    /** 本实例保留的他人绑定:卸载时先 release 并等待排空。 */
     private final Set<Impl> retained = new LinkedHashSet<>();
+    /** 框架附件(loader 等挂在这里),卸载时清空。 */
     private final Map<String, Object> attachments = new HashMap<>();
 
     public Object attachment(String key) {
@@ -52,7 +78,7 @@ public final class Fiber {
     }
 
     /**
-     * Commit an update handled in place by a component's internal/update hook.
+     * 提交一次由组件内部/update 钩子就地处理的更新。
      */
     public void commitConfig(Object value) {
         root().atomic(() -> {
@@ -112,14 +138,20 @@ public final class Fiber {
     }
 
     /**
-     * An owner-visible setup barrier is installed before any user code runs.
+     * 在任何用户代码运行前就已登记、对所有者立即可见(保证重入卸载不漏资源)。
      */
     private final class EffectRecord implements AsyncDisposable {
+        /** 拥有本效应的 fiber(实例迁移后不再跟随旧所有者)。 */
         Fiber owner = Fiber.this;
+        /** 诊断元数据:效应名 + 嵌套子效应。 */
         final EffectMeta meta;
+        /** 累积的逆操作,卸载时按 LIFO 执行。 */
         final List<Disposable> inverses = new ArrayList<>();
+        /** 建立完成屏障:回调及异步产物全部就绪(或失败)后完成。 */
         final CompletableFuture<Void> setup = new CompletableFuture<>();
+        /** 有效性守卫:dispose 后置 false,惰性迭代不再推进。 */
         boolean armed = true;
+        /** 撤销完成阶段:disposeAsync 的幂等凭据。 */
         CompletableFuture<Void> cleanup;
 
         EffectRecord(String label) {
@@ -154,22 +186,29 @@ public final class Fiber {
     public Disposable effect(EffectCallback callback, String label) {
         return root().atomic(() -> {
             assertActive();
-            if (state == FiberState.UNLOADING) throw new CordisException(CordisException.Code.INACTIVE_EFFECT);
+            if (state == FiberState.UNLOADING) {
+                throw new CordisException(CordisException.Code.INACTIVE_EFFECT);
+            }
             EffectRecord record = new EffectRecord(label);
             records.add(record);
-            if (!metaStack.isEmpty()) metaStack.peek().children.add(record.meta);
+            if (!metaStack.isEmpty()) {
+                metaStack.peek().children.add(record.meta);
+            }
             metaStack.push(record.meta);
             try {
                 CompletionStage<Void> task = collect(callback.execute(ctx), record.inverses, () -> record.armed);
                 task.whenComplete((v, e) -> root().atomic(() -> {
-                    if (e == null) record.setup.complete(null);
-                    else {
+                    if (e == null) {
+                        record.setup.complete(null);
+                    } else {
                         record.setup.completeExceptionally(Stages.cause(e));
                         record.disposeAsync();
                     }
                     return null;
                 }));
-                if (record.setup.isCompletedExceptionally()) Stages.join(record.setup);
+                if (record.setup.isCompletedExceptionally()) {
+                    Stages.join(record.setup);
+                }
             } catch (Throwable e) {
                 record.setup.completeExceptionally(e);
                 record.disposeAsync();
@@ -182,17 +221,21 @@ public final class Fiber {
     }
 
     private CompletionStage<Void> collect(Object value, List<Disposable> sink, BooleanSupplier guard) {
-        if (value == null) return Stages.done();
+        if (value == null) {
+            return Stages.done();
+        }
         if (value instanceof Disposable disposable) {
             sink.add(disposable);
             return Stages.done();
         }
         if (value instanceof CompletionStage<?> stage)
             return stage.thenCompose(result -> root().atomic(() -> collect(result, sink, guard)));
-        if (value instanceof AsyncEffect iterator) return collectAsync(iterator, sink, guard);
+        if (value instanceof AsyncEffect iterator) {
+            return collectAsync(iterator, sink, guard);
+        }
         if (value instanceof Iterable<?> iterable) {
             Iterator<?> iterator = iterable.iterator();
-            // Test the guard BEFORE advancing the lazy iterator. Always retain a completed step's inverse.
+            // 先检查 guard 再推进惰性迭代器;已完成的步骤,其逆操作必须保留。
             while (guard.getAsBoolean() && iterator.hasNext()) {
                 Object next = iterator.next();
                 if (next == null) continue;
@@ -206,7 +249,7 @@ public final class Fiber {
     }
 
     private CompletionStage<Void> collectAsync(AsyncEffect iterator, List<Disposable> sink, BooleanSupplier guard) {
-        // Trampoline completed steps so a long synchronous producer cannot overflow the stack.
+        // 蹦床(trampoline)已完成的步骤,避免长同步生产者打爆调用栈。
         while (guard.getAsBoolean()) {
             CompletionStage<AsyncEffect.Step> next = iterator.next();
             CompletableFuture<AsyncEffect.Step> future = next.toCompletableFuture();
@@ -312,7 +355,7 @@ public final class Fiber {
                 retained.add(impl);
             }
         setState(FiberState.LOADING);
-        // The apply return value is tracked by the same owner-visible runner as ctx.effect.
+        // apply 的返回值与 ctx.effect 走同一条对所有者可见的登记路径。
         EffectRecord body = new EffectRecord(name() + ".apply");
         records.add(body);
         metaStack.push(body.meta);
@@ -329,7 +372,7 @@ public final class Fiber {
             if (records.remove(body)) records.add(body);
             if (failure == null) body.setup.complete(null);
             else body.setup.completeExceptionally(Stages.cause(failure));
-            // Explicit effects may still be setting up after apply returns.
+            // apply 返回后,显式效应可能仍在建立中。
             CompletableFuture<?>[] setups = records.stream().map(record -> record.setup).toArray(CompletableFuture[]::new);
             CompletableFuture.allOf(setups).whenComplete((ignored, setupError) -> root().atomic(() -> {
                 if (setupError != null && Objects.equals(epoch, startEpoch) && uid != null) {
@@ -494,7 +537,7 @@ public final class Fiber {
     }
 
     /**
-     * Transfer the structural inverse without disposing it when a managed entry moves.
+     * 托管条目迁移时转移结构性逆操作的所有权,不执行撤销。
      */
     public void transferOwnership(Fiber nextOwner) {
         root().atomic(() -> {
@@ -531,13 +574,18 @@ public final class Fiber {
         return effect(c -> {
             ReflectService reflect = ctx.reflect();
             RealmKey key = from.resolveRealm(name);
-            if (reflect.bindingAt(key) != null || reflect.accessor(name) != null)
+            if (reflect.bindingAt(key) != null || reflect.accessor(name) != null) {
                 throw new CordisException(CordisException.Code.DUPLICATE_PROVIDE, "duplicate service: " + name);
+            }
             Impl impl = new Impl(name, this, from, key, value, check);
             provisions.add(impl);
             reflect.bind(key, impl);
-            if (store != null) store.put(name, impl);
-            if (state == FiberState.ACTIVE) reflect.notify(from, List.of(name));
+            if (store != null) {
+                store.put(name, impl);
+            }
+            if (state == FiberState.ACTIVE) {
+                reflect.notify(from, List.of(name));
+            }
             return (AsyncDisposable) () -> root().atomic(() -> {
                 impl.withdrawn = true;
                 reflect.notify(from, List.of(name));

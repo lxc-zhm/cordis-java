@@ -8,7 +8,9 @@ import java.time.format.DateTimeFormatter;
  */
 public final class Logger {
 
+    /** 日志器名字(通常是插件名)。 */
     private final String name;
+    /** 输出经由的日志服务。 */
     private final LoggerService service;
 
     Logger(String name, LoggerService service) {

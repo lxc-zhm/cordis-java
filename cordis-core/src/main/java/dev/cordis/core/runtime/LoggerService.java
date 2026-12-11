@@ -14,7 +14,9 @@ public final class LoggerService {
         void export(String timestamp, String level, String loggerName, String message);
     }
 
+    /** 名字 → 日志器缓存:同名复用。 */
     private final Map<String, Logger> loggers = new HashMap<>();
+    /** 输出端列表;默认自带一个打到 stdout 的实现。 */
     private final List<Exporter> exporters = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public LoggerService() {
@@ -41,7 +43,7 @@ public final class LoggerService {
             try {
                 exporter.export(ts, level, logger.getName(), message);
             } catch (Throwable ignored) {
-                // a failing exporter must never break the caller
+                // 导出器失败绝不能影响调用方
             }
         }
     }

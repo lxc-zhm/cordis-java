@@ -6,8 +6,14 @@ import dev.cordis.example.domain.Commerce.*;
 import dev.cordis.example.service.PricingPolicy;
 import java.util.List;
 
-/** Original checkout rule: every customer pays the catalog price. */
+/** 最初的结算规则:所有顾客都按目录价付款。 */
 public class StandardPricingPlugin implements Plugin {
+    /**
+     * 促销配置。
+     *
+     * @param minimumSubtotalCents    参与优惠的最低小计(分)
+     * @param goldDiscountBasisPoints GOLD 会员折扣(基点,10000 = 100%)
+     */
     public record Config(long minimumSubtotalCents, int goldDiscountBasisPoints) {
         public Config {
             if (minimumSubtotalCents < 0 || goldDiscountBasisPoints < 0 || goldDiscountBasisPoints > 10000)

@@ -10,13 +10,17 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 /**
- * A keyed configuration tree. Metadata changes and lifecycle changes share the root serializer.
+ * 按条目 id 调和的配置树。元数据变更与生命周期变更共用根串行器。
  */
 public final class ComponentLoader implements AutoCloseable {
     public static final class Mounted {
+        /** 当前生效的配置条目(每次调和整体替换)。 */
         public final Entry entry;
+        /** 条目挂载出的运行实例;停用或等待重挂时为 null。 */
         public final Fiber fiber;
+        /** 解析出的插件。 */
         public final Plugin plugin;
+        /** 挂载用的上下文(应用了 isolate/intercept)。 */
         public final Context ctx;
 
         Mounted(Entry entry, Fiber fiber, Plugin plugin, Context ctx) {
@@ -31,18 +35,30 @@ public final class ComponentLoader implements AutoCloseable {
         }
     }
 
+    /** 本加载器挂靠的父上下文(根或 group/include 的宿主)。 */
     private final Context parent;
+    /** 插件解析器:把 url 变成 Plugin。 */
     private final PluginResolver resolver;
+    /** 条目 id → 挂载记录(保持配置顺序)。 */
     private final Map<String, Mounted> mounted = new LinkedHashMap<>();
+    /** 条目 id → 该条目的私有隔离域(同一条目存活期间保持身份)。 */
     private final Map<String, Map<String, RealmKey>> privateRealms = new HashMap<>();
+    /** 挂载表变化的观察者(配置回写监听用)。 */
     private Consumer<List<Entry>> onChange = entries -> {
     };
+    /** 登记在父 fiber 上的所有权效应:父卸载时关闭整个加载器。 */
     private final Disposable ownership;
+    /** 全局监听 internal/config-updated:fiber.update 改配置后同步挂载表。 */
     private final Disposable configHook;
+    /** 全局监听 internal/plugin:fiber 被外部销毁时把条目标记为停用。 */
     private final Disposable pluginHook;
+    /** 本子树编排队列的尾:调和操作严格串行。 */
     private CompletableFuture<Void> operationTail = Stages.done();
+    /** 已关闭:不再接受任何操作。 */
     private boolean closed;
+    /** 正在关闭:期间产生的回调不再触发回写。 */
     private boolean closing;
+    /** 正在调和:避免 onChange 在半途触发回写。 */
     private boolean reconciling;
 
     public ComponentLoader(Context parent, PluginResolver resolver) {
@@ -77,7 +93,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     /**
-     * All currently instantiated configuration subtrees, in parent-first order.
+     * 当前已实例化的全部配置子树,父先于子。
      */
     public List<ComponentLoader> tree() {
         return parent.atomic(() -> {
@@ -122,7 +138,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     /**
-     * One ordered orchestration queue per configuration subtree. Never hold the runtime lock while waiting.
+     * 每个配置子树一条有序编排队列;等待时绝不持有运行时锁。
      */
     private <T> CompletionStage<T> enqueue(java.util.function.Supplier<CompletionStage<T>> action) {
         return parent.atomic(() -> {
@@ -170,6 +186,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     public final class Lease implements AutoCloseable {
+        /** 完成后释放编排队列的凭据。 */
         private final CompletableFuture<Void> release;
 
         private Lease(CompletableFuture<Void> release) {
@@ -183,7 +200,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     /**
-     * Acquire a subtree's orchestration queue for a multi-subtree transaction.
+     * 为跨子树事务获取一个子树的编排队列。
      */
     public CompletionStage<Lease> acquireOperations() {
         CompletableFuture<Lease> acquired = new CompletableFuture<>();
@@ -223,7 +240,7 @@ public final class ComponentLoader implements AutoCloseable {
                 if (!unique.contains(id)) removals.add(removeAsync(id).toCompletableFuture());
             CompletionStage<Void> task = CompletableFuture.allOf(removals.toArray(CompletableFuture[]::new)).thenCompose(v -> parent.atomic(() -> {
                 List<CompletableFuture<?>> updates = new ArrayList<>();
-                // Start all modules before awaiting any async apply; startup must not impose entry order.
+                // 先把所有模块都启动起来,再等待任何异步 apply;启动不得受条目顺序约束。
                 for (Entry entry : desired) updates.add(applyAsync(entry).toCompletableFuture());
                 return CompletableFuture.allOf(updates.toArray(CompletableFuture[]::new));
             }));
@@ -317,7 +334,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     /**
-     * Move a live entry between groups; its fiber, private realms and resources retain identity.
+     * 在组间移动存活条目:其 fiber、私有域与资源保持原有身份。
      */
     public void move(String id, ComponentLoader destination) throws Exception {
         if (destination == this) return;
@@ -361,7 +378,7 @@ public final class ComponentLoader implements AutoCloseable {
     }
 
     /**
-     * The candidate is published before await, so failure cleanup can always find it.
+     * 候选先发布再等待,失败清理总能找到它。
      */
     public Fiber remount(String id, Plugin forced) throws Exception {
         Mounted old = mounted(id);

@@ -6,8 +6,9 @@ import dev.cordis.example.domain.Commerce.*;
 import dev.cordis.example.persistence.CommerceDatabase;
 import java.util.UUID;
 
-/** Local sandbox payment adapter: durable idempotency/receipts, no network or real charges. */
+/** 本地沙箱支付适配器:幂等与回执落盘,无网络、不实际扣款。 */
 public final class PaymentService extends Service {
+    /** 持久层:幂等记录与回执都落在这里。 */
     private final CommerceDatabase database;
     public PaymentService(Context ctx, CommerceDatabase database) { super(ctx, "payments"); this.database = database; }
     Payment capture(Order order) {

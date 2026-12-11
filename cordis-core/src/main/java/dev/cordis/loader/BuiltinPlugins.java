@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 
 /**
- * Group/include are ordinary plugins; their child loaders are owned effects.
+ * group/include 都是普通插件;其子加载器作为被拥有的效应管理。
  */
 public final class BuiltinPlugins {
     private BuiltinPlugins() {

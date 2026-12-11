@@ -1,5 +1,9 @@
 package dev.cordis.core.coeffect;
 
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * 隔离域(realm)的“门牌号”。
  *
@@ -9,8 +13,10 @@ package dev.cordis.core.coeffect;
  */
 public final class RealmKey {
 
-    private static final java.util.Map<Object, java.lang.ref.WeakReference<RealmKey>> SHARED = new java.util.HashMap<>();
+    /** 标签 → 共享域的弱引用表:标签被回收后,对应的域也可以被回收。 */
+    private static final Map<Object, WeakReference<RealmKey>> SHARED = new HashMap<>();
 
+    /** 诊断用的可读名字,不参与身份判断(身份即对象本身)。 */
     private final String hint;
 
     private RealmKey(String hint) {
@@ -33,7 +39,7 @@ public final class RealmKey {
         RealmKey key = reference == null ? null : reference.get();
         if (key == null) {
             key = new RealmKey(String.valueOf(label));
-            SHARED.put(label, new java.lang.ref.WeakReference<>(key));
+            SHARED.put(label, new WeakReference<>(key));
         }
         return key;
     }

@@ -24,8 +24,8 @@ class HmrTest {
 
     @Test
     void classifyResolvesEntangledModulesAndDeclinesPlainDependencies() {
-        // impl(stashed, changed) ← wrapper (cycle: wrapper imports impl → reloaded too);
-        // core is a plain dependency of the changed file → declined (picked up on reload, not replaced)
+        // impl(已暂存,已变更) ← wrapper(循环引用:wrapper imports impl → 一并重载);
+        // core 只是变更文件的普通依赖 → declined(重载时被重新 resolve,不会被替换)
         Map<String, Set<String>> imports = new HashMap<>();
         imports.put("impl", Set.of("wrapper", "core"));
         imports.put("wrapper", Set.of("impl"));
@@ -39,7 +39,7 @@ class HmrTest {
 
     @Test
     void classifyAcceptsModulesInCycleWithAcceptedOnesAndDefaultsUndecided() {
-        // S(stashed) → x → y → x : y never reaches an accepted module → undecided → declined
+        // S(已暂存) → x → y → x:y 永远到不了已接受的模块 → undecided → declined
         Map<String, Set<String>> imports = new HashMap<>();
         imports.put("S", Set.of("x"));
         imports.put("x", Set.of("y"));
@@ -51,7 +51,7 @@ class HmrTest {
         assertFalse(c.accepted().contains("x"));
         assertTrue(c.declined().containsAll(Set.of("x", "y")));
 
-        // a module in a cycle WITH an accepted module is accepted (x2 imports S)
+        // 与已接受模块处于同一循环的模块会被接受(x2 imports S)
         Map<String, Set<String>> imports2 = new HashMap<>();
         imports2.put("S", Set.of("x2"));
         imports2.put("x2", Set.of("S"));
@@ -83,7 +83,7 @@ class HmrTest {
 
     @Test
     void transactionalReloadRollsBackOnFailure() throws Exception {
-        // module registry: greeting v1 active; the "edited" module throws on resolve
+        // 模块注册表:greeting v1 在运行;"被编辑的"模块在 resolve 时抛错
         java.util.function.Supplier<Plugin> v1 = () -> Plugin.of("greeting", List.of(), (ctx, cfg) -> {
             ctx.provide("greet-value", "v1");
             return null;
@@ -119,16 +119,16 @@ class HmrTest {
                 Entry.of("consumer", "consumer").build()));
         assertEquals("v1", root.get("greet-value"));
 
-        // hot-swap to v2: only the greeting fiber is replaced
+        // 热替换到 v2:只有 greeting 的 fiber 被替换
         modules.put("greeting", v2);
         Map<String, Plugin> fresh = Map.of("greeting", v2.get());
         HmrEngine.reload(loader, List.of("greeting"), fresh, null);
         assertEquals("v2", root.get("greet-value"));
-        // the consumer reloads too — its dependency is now provided by a new fiber
-        // (cordis identifies bindings by provider identity, not value)
+        // 消费者也跟着重载 —— 它的依赖现在由新 fiber 提供
+        // (cordis 以提供者身份识别绑定,而不是以值)
         assertTrue(loads.get() >= 2);
 
-        // a broken module fails the reload and rolls back to the previous component
+        // 坏模块导致重载失败,并回滚到上一个组件
         modules.put("greeting", broken);
         assertThrows(RuntimeException.class, () ->
                 HmrEngine.reload(loader, List.of("greeting"), Map.of(), null));

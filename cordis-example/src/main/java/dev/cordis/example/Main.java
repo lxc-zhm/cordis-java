@@ -4,11 +4,14 @@ import dev.cordis.core.runtime.Context;
 import dev.cordis.example.domain.Commerce.*;
 import dev.cordis.example.persistence.CommerceDatabase;
 import dev.cordis.example.plugins.MemberPricingPlugin;
+
 import java.math.BigDecimal;
 import java.nio.file.*;
 import java.util.List;
 
-/** Run a local multi-tenant checkout business, with inspectable durable order/payment/shipment records. */
+/**
+ * 运行本地多租户结算业务,订单/支付/出库记录落盘可查。
+ */
 public final class Main {
     public static void main(String[] args) throws Exception {
         Path directory = args.length == 0 ? Files.createTempDirectory("cordis-commerce-") : Path.of(args[0]);
@@ -28,13 +31,20 @@ public final class Main {
                 System.out.println("重复提交：返回同一订单，未重复扣库存或扣款。");
 
                 int before = store.inventory().available("coffee");
-                try { store.orders().checkout(request("checkout-declined", "declined", 1)); }
-                catch (BusinessException error) { require(error.code().equals("PAYMENT_DECLINED"), error.code()); }
+                try {
+                    store.orders().checkout(request("checkout-declined", "declined", 1));
+                } catch (BusinessException error) {
+                    require(error.code().equals("PAYMENT_DECLINED"), error.code());
+                }
                 require(before == store.inventory().available("coffee"), "支付失败后库存未释放");
                 System.out.println("支付拒绝：订单记录为 PAYMENT_FAILED，库存已释放，没有支付或出库凭证。");
 
-                try { store.auditOrders().checkout(request("audit-write", "test-card", 1)); throw new IllegalStateException("审计角色获得了写权限"); }
-                catch (BusinessException error) { require(error.code().equals("READ_ONLY"), error.code()); }
+                try {
+                    store.auditOrders().checkout(request("audit-write", "test-card", 1));
+                    throw new IllegalStateException("审计角色获得了写权限");
+                } catch (BusinessException error) {
+                    require(error.code().equals("READ_ONLY"), error.code());
+                }
                 System.out.println("审计角色：可以查看订单，不能创建订单或发起退款。");
 
                 store.paymentEnabled(false);
@@ -61,23 +71,35 @@ public final class Main {
                 System.out.printf("店铺 A：%d 个订单记录，%d 笔成功支付，%d 张出库单。%n",
                         store.orders().list().size(), store.payments().capturedCount(), store.fulfillment().shipments().size());
             }
-            // Open a fresh database session, forcing a real read from disk after every plugin has unloaded.
+            // 重新打开一个新的数据库会话,强制在全部插件卸载后真实读盘。
             try (CommerceApplication reopened = new CommerceApplication(root, "shop-a", directory.resolve("shop-a.yaml"))) {
                 require(reopened.orders().find(firstOrderId).status() == OrderStatus.PAID, "持久化恢复失败");
                 System.out.println("关闭全部插件后重新打开数据文件：历史订单、支付回执、出库单仍保留。");
             }
-        } finally { root.fiber().dispose(); }
+        } finally {
+            root.fiber().dispose();
+        }
         System.out.println("业务数据目录：" + directory.toAbsolutePath());
         System.out.println("支付与仓配均为本地沙箱适配器，不会实际扣款或联系物流服务。");
     }
+
     private static Checkout request(String key, String method, int quantity) {
         return new Checkout(key, "customer-1001", Tier.GOLD, List.of(new CartItem("coffee", quantity)), method, "演示仓配地址 A");
     }
+
     private static void result(String label, Order order) {
         System.out.printf("%s：%s，原价 ¥%s，优惠 ¥%s，实付 ¥%s。%n", label, order.status(),
                 money(order.price().subtotalCents()), money(order.price().discountCents()), money(order.price().payableCents()));
     }
-    private static String money(long cents) { return BigDecimal.valueOf(cents, 2).toPlainString(); }
-    private static void require(boolean condition, String message) { if (!condition) throw new IllegalStateException(message); }
-    private Main() { }
+
+    private static String money(long cents) {
+        return BigDecimal.valueOf(cents, 2).toPlainString();
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new IllegalStateException(message);
+    }
+
+    private Main() {
+    }
 }

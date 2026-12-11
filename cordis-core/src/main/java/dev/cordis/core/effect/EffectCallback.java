@@ -2,6 +2,7 @@ package dev.cordis.core.effect;
 
 import dev.cordis.core.runtime.Context;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -31,18 +32,26 @@ public interface EffectCallback {
      * 只把同步返回值整理成撤销动作列表;异步返回值由 Fiber 的运行器处理。
      */
     static List<Disposable> flatten(Object result) {
-        if (result == null) return List.of();
-        if (result instanceof Disposable d) return List.of(d);
-        if (result instanceof Iterable<?> it) {
-            List<Disposable> out = new java.util.ArrayList<>();
-            for (Object o : it) {
-                if (o == null) continue;
-                if (!(o instanceof Disposable d)) {
-                    throw new IllegalArgumentException("Invalid effect: expected Disposable, got " + o.getClass());
-                }
-                out.add(d);
+        switch (result) {
+            case null -> {
+                return List.of();
             }
-            return out;
+            case Disposable d -> {
+                return List.of(d);
+            }
+            case Iterable<?> it -> {
+                List<Disposable> out = new ArrayList<>();
+                for (Object o : it) {
+                    if (o == null) continue;
+                    if (!(o instanceof Disposable d)) {
+                        throw new IllegalArgumentException("Invalid effect: expected Disposable, got " + o.getClass());
+                    }
+                    out.add(d);
+                }
+                return out;
+            }
+            default -> {
+            }
         }
         throw new IllegalArgumentException("Invalid effect: expected Disposable or Iterable<Disposable>, got " + result.getClass());
     }

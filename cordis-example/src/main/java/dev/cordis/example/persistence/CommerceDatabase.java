@@ -12,23 +12,36 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * Local durable adapter for the example: copy-on-write transactions, atomic snapshots and an exclusive file lock.
- * Orders, sandbox payments and the fulfillment outbox survive plugin replacement and process restart.
+ * 示例的本地持久化适配器:写时复制事务、原子快照与独占文件锁。
+ * 订单、沙箱支付与仓配 outbox 在插件替换和进程重启后仍然保留。
  */
 public final class CommerceDatabase implements AutoCloseable {
+    /** 数据快照文件(每个租户一个)。 */
     private final Path file;
+    /** 租户 id:写进快照,防止跨租户串用。 */
     private final String tenantId;
+    /** 文件通道:持有文件锁,close 时释放。 */
     private final FileChannel channel;
+    /** 独占文件锁:阻止两个数据库会话同时覆盖同一份数据。 */
     private final FileLock lock;
+    /** 当前内存快照;写时复制,提交时整体替换。 */
     private Snapshot current;
+    /** 已关闭。 */
     private boolean closed;
+    /** 是否处于事务中(嵌套调用复用当前快照)。 */
     private boolean inTransaction;
 
+    /** 不可变数据快照:五个业务集合,提交前整体拷贝。 */
     private static final class Snapshot {
+        /** SKU → 商品。 */
         final Map<String, Product> products = new LinkedHashMap<>();
+        /** 订单 id → 订单。 */
         final Map<String, Order> orders = new LinkedHashMap<>();
+        /** 订单 id → 支付回执。 */
         final Map<String, Payment> payments = new LinkedHashMap<>();
+        /** 出库单 id → 是否已投递(仓配 outbox)。 */
         final Map<String, Boolean> outbox = new LinkedHashMap<>();
+        /** 出库单 id → 出库单。 */
         final Map<String, Shipment> shipments = new LinkedHashMap<>();
 
         Snapshot copy() {
@@ -43,6 +56,7 @@ public final class CommerceDatabase implements AutoCloseable {
     }
 
     public static class View {
+        /** 只读视图持有的快照。 */
         private final Snapshot data;
 
         private View(Snapshot data) {
@@ -172,7 +186,8 @@ public final class CommerceDatabase implements AutoCloseable {
 
     public synchronized <T> T transaction(Function<Transaction, T> action) {
         ensureOpen();
-        if (inTransaction) throw new IllegalStateException("Nested transactions are not supported; pass the current Transaction instead");
+        if (inTransaction)
+            throw new IllegalStateException("Nested transactions are not supported; pass the current Transaction instead");
         inTransaction = true;
         Snapshot next = current.copy();
         Transaction transaction = new Transaction(next);

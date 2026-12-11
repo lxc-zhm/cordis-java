@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 可回退效应:登记顺序与 LIFO 回滚。 */
 class EffectTrackingTest {
 
-    /** A plugin whose apply registers labeled effects, recording their unwind order. */
+    /** 一个插件:apply 里登记带标签的效应,并记录它们的回滚顺序。 */
     static Plugin effectsPlugin(List<String> log, String... names) {
         return new Plugin() {
             @Override
@@ -62,7 +62,7 @@ class EffectTrackingTest {
         d.dispose(); // second call is a no-op
         assertEquals(List.of("open", "close"), log);
 
-        // the disposed effect no longer belongs to the fiber: unload adds nothing
+        // 已 dispose 的效应不再属于 fiber:卸载时不会追加任何操作
         log.clear();
         ctx.fiber().dispose();
         assertTrue(log.isEmpty());

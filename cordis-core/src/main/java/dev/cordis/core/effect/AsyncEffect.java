@@ -3,14 +3,14 @@ package dev.cordis.core.effect;
 import java.util.concurrent.CompletionStage;
 
 /**
- * A lazy asynchronous effect iterator. A null step terminates iteration.
+ * 惰性异步效应迭代器:返回 null 的一步即终止迭代。
  */
 @FunctionalInterface
 public interface AsyncEffect {
     CompletionStage<Step> next();
 
     /**
-     * The final step may also carry an inverse, as a generator return can.
+     * 最后一步也可以携带逆操作,与生成器的 return 一样。
      */
     record Step(Disposable inverse, boolean done) {
         public static Step yield(Disposable inverse) {

@@ -7,8 +7,9 @@ import dev.cordis.example.persistence.CommerceDatabase;
 import java.time.Instant;
 import java.util.List;
 
-/** Durable local warehouse adapter. Outbox delivery and shipment creation commit together. */
+/** 本地仓配持久化适配器。outbox 发送与出库单创建在同一事务内提交。 */
 public final class FulfillmentService extends Service {
+    /** 持久层:出库单与 outbox 都写在这里。 */
     private final CommerceDatabase database;
     public FulfillmentService(Context ctx, CommerceDatabase database) { super(ctx, "fulfillment"); this.database = database; }
     public int dispatchPending() {

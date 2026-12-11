@@ -9,23 +9,34 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Observe the root configuration and dynamically included files. Invalid YAML leaves the old tree running.
+ * 监听根配置与动态 include 的文件。YAML 非法时保留原树继续运行。
  */
 public final class ConfigWatcher implements AutoCloseable {
+    /** 根加载器:调和入口。 */
     private final ComponentLoader root;
+    /** 文件系统监听服务。 */
     private final WatchService watch;
+    /** 配置文件 → 负责它的加载器(根文件 + 动态 include)。 */
     private final Map<Path, ComponentLoader> files = new ConcurrentHashMap<>();
+    /** 监听目录 → 该目录下已登记的文件(用于识别新增文件)。 */
     private final Map<WatchKey, Path> directories = new ConcurrentHashMap<>();
+    /** 已注册监听的目录,防止重复 register。 */
     private final Set<Path> registered = ConcurrentHashMap.newKeySet();
+    /** 文件 → 待执行的防抖任务(编辑风暴只调和一次)。 */
     private final Map<Path, ScheduledFuture<?>> pending = new ConcurrentHashMap<>();
+    /** 防抖调度线程(daemon)。 */
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "cordis-config");
         t.setDaemon(true);
         return t;
     });
+    /** 防抖间隔(毫秒)。 */
     private final long delay;
+    /** 全局监听 loader/config-open:新 include 文件出现时自动登记。 */
     private final Disposable hook;
+    /** 登记在根上下文上的所有权效应:根卸载时停止监听。 */
     private final Disposable ownership;
+    /** 已关闭。 */
     private volatile boolean closed;
 
     public ConfigWatcher(ComponentLoader root, Path file, Duration debounce) throws IOException {

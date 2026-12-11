@@ -14,8 +14,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
-import java.util.function.Predicate;
+import java.util.function.*;
 
 /**
  * 上下文(ctx):组件与外界打交道的唯一通道。
@@ -36,17 +35,27 @@ import java.util.function.Predicate;
  */
 public final class Context {
 
+    /** 父上下文;根上下文为 null。 */
     private Context parent;                       // null for root
+    /** 隔离覆盖:服务名 → 隔离域(isolate 派生写入)。 */
     private final Map<String, RealmKey> isolateMap = new LinkedHashMap<>();
+    /** 拦截覆盖:服务名 → 拦截配置(intercept 派生写入)。 */
     private final Map<String, Object> interceptMap = new LinkedHashMap<>();
+    /** 根上下文引用:同一应用的所有派生上下文共享。 */
     private final Context rootRef;
 
+    /** 根串行化锁:所有生命周期与结构变更(含异步回调)都在此排队。 */
     private final Object runtimeLock = new Object();
 
+    /** 本上下文直接拥有的 fiber;没有则沿父链向上找。 */
     private Fiber fiber;
+    /** 服务仓库,仅根上下文持有。 */
     private ReflectService reflect;   // root only
+    /** 插件注册表,仅根上下文持有。 */
     private RegistryService registry; // root only
+    /** 事件总线,仅根上下文持有。 */
     private EventsService events;     // root only
+    /** 日志服务,仅根上下文持有。 */
     private LoggerService logger;     // root only
 
     private Context(Context parent) {
@@ -71,9 +80,9 @@ public final class Context {
 
 
     /**
-     * Serialize runtime changes, including completions from arbitrary executors. Never block in this section.
+     * 串行化所有运行时变更,包括来自任意执行器的异步完成;这一节里绝不阻塞等待。
      */
-    public <T> T atomic(java.util.function.Supplier<T> action) {
+    public <T> T atomic(Supplier<T> action) {
         synchronized (rootRef.runtimeLock) {
             return action.get();
         }
@@ -263,7 +272,8 @@ public final class Context {
     private void setValue(String name, Object value) {
         ReflectService.Accessor property = reflect().accessor(name);
         if (property != null) {
-            if (property.write() == null) throw new CordisException(CordisException.Code.INVALID_SET, "Read-only property: " + name);
+            if (property.write() == null)
+                throw new CordisException(CordisException.Code.INVALID_SET, "Read-only property: " + name);
             property.write().accept(this, value);
             return;
         }
@@ -355,7 +365,7 @@ public final class Context {
     }
 
     /**
-     * Resolve a context-aware service view without changing the shared service state.
+     * 把服务值解析成"当前上下文的视图",不改动共享服务状态。
      */
     private Object contextualize(Object value) {
         return value instanceof ContextualService<?> service ? service.inContext(this) : value;
@@ -365,28 +375,37 @@ public final class Context {
         return fiber().disposeAsync();
     }
 
-    public Disposable accessor(String name, java.util.function.Function<Context, Object> read,
-                               java.util.function.BiConsumer<Context, Object> write) {
+    public Disposable accessor(String name, Function<Context, Object> read,
+                                BiConsumer<Context, Object> write) {
         return reflect().accessor(this, name, read, write);
     }
 
     @FunctionalInterface
-    public interface Invokable { Object invoke(Object... arguments); }
+    public interface Invokable {
+        Object invoke(Object... arguments);
+    }
 
-    /** Expose an interface method as an explicit context function, preserving inject and policy checks. */
+    /**
+     * 把接口方法暴露成显式的上下文函数,保留调用方的 inject 与拦截检查。
+     */
     public Disposable mixin(String service, String alias, java.lang.reflect.Method method) {
         return accessor(alias, caller -> (Invokable) arguments -> {
             Object target = caller.get(service);
-            try { return method.invoke(target, arguments); }
-            catch (java.lang.reflect.InvocationTargetException error) { throw dev.cordis.core.effect.Stages.propagate(error.getCause()); }
-            catch (ReflectiveOperationException error) { throw new IllegalArgumentException("Cannot forward " + method, error); }
+            try {
+                return method.invoke(target, arguments);
+            } catch (java.lang.reflect.InvocationTargetException error) {
+                throw dev.cordis.core.effect.Stages.propagate(error.getCause());
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalArgumentException("Cannot forward " + method, error);
+            }
         }, null);
     }
 
     @SuppressWarnings("unchecked")
     public <T> T call(String name, Object... arguments) {
         Object value = get(name);
-        if (!(value instanceof Invokable function)) throw new IllegalArgumentException("Not a context function: " + name);
+        if (!(value instanceof Invokable function))
+            throw new IllegalArgumentException("Not a context function: " + name);
         return (T) function.invoke(arguments);
     }
 
@@ -397,10 +416,12 @@ public final class Context {
         }, "logger exporter");
     }
 
-    public Disposable once(String name, EventsService.Listener listener) { return events().once(this, name, listener); }
+    public Disposable once(String name, EventsService.Listener listener) {
+        return events().once(this, name, listener);
+    }
 
     /**
-     * Move a managed context within the same root, preserving its local realms.
+     * 在同一应用根内移动被管理的上下文,保留其本地隔离域。
      */
     public void reparent(Context next) {
         atomic(() -> {
@@ -420,7 +441,7 @@ public final class Context {
     }
 
     /**
-     * Loader-owned context patch. Interception is read on invocation; changes need no restart.
+     * 供配置加载器打补丁。拦截在调用时才读取,改动无需重启插件。
      */
     public void patchIntercept(Map<String, Object> values) {
         atomic(() -> {
@@ -431,7 +452,7 @@ public final class Context {
     }
 
     /**
-     * Reassign provisions in this subtree atomically, then notify both old and new scopes.
+     * 原子地重指派本子树的隔离域,然后通知新旧两个作用域的消费者。
      */
     public void patchRealms(Map<String, RealmKey> values) {
         atomic(() -> {

@@ -6,8 +6,9 @@ import dev.cordis.example.domain.Commerce.*;
 import dev.cordis.example.persistence.CommerceDatabase;
 import java.util.*;
 
-/** Inventory changes participate in the SAME transaction as order state changes. */
+/** 库存变更与订单状态变更参与同一个事务。 */
 public final class InventoryService extends Service {
+    /** 持久层:库存与订单同库同事务。 */
     private final CommerceDatabase database;
     public InventoryService(Context ctx, CommerceDatabase database) { super(ctx, "inventory"); this.database = database; }
     public void seedIfMissing(Product product) {

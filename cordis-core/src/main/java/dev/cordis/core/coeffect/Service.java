@@ -6,10 +6,12 @@ import java.lang.reflect.*;
 import java.util.function.BiFunction;
 
 /**
- * A service owns shared state. Contextual views are explicit in Java (no class Proxy).
+ * 服务持有共享状态。Java 里不做隐式代理:调用方视图是显式的({@link ContextualService})。
  */
 public abstract class Service {
+    /** 注册时所在(提供者)的上下文。 */
     protected final Context ctx;
+    /** 服务名(与 provide 的名字一致)。 */
     public final String name;
 
     protected Service(Context ctx, String name) {
@@ -17,7 +19,7 @@ public abstract class Service {
     }
 
     /**
-     * Use register=false for a view backed by an already registered service.
+     * 传 {@code register=false} 可创建一个视图,背后复用已注册的服务,不重复注册。
      */
     protected Service(Context ctx, String name, boolean register) {
         this.ctx = ctx;
@@ -34,7 +36,7 @@ public abstract class Service {
     }
 
     /**
-     * Register a contextual interface without a handwritten view class.
+     * 把一个接口直接注册成上下文服务,无需手写视图类。
      */
     public static <T> ContextualService<T> bind(Class<T> api, BiFunction<Context, MethodCall, Object> invoke) {
         if (!api.isInterface()) throw new IllegalArgumentException("Service API must be an interface");

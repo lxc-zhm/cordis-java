@@ -80,7 +80,7 @@ class LifecycleTest {
 
         log.clear();
         providerFiber.dispose();
-        // guard ordering: the consumer fully unloads before the provider's own teardown
+        // guard 顺序:消费者完整卸载之后,才轮到提供者自己的拆除
         assertEquals(List.of("consumer-down", "provider-down"), log);
         assertEquals(FiberState.PENDING, consumerFiber.state);
 
@@ -98,7 +98,7 @@ class LifecycleTest {
         Fiber p1 = root.plugin(provider("v1", null)).await();
         p1.dispose();
         root.plugin(provider("v2", null)).await();
-        // the consumer reloads precisely because the provider fiber identity changed
+        // 消费者重载,恰恰是因为提供者 fiber 的身份变了
         assertEquals(List.of("consumer-up:v1", "consumer-down", "consumer-up:v2"), log);
     }
 

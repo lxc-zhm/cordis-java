@@ -2,7 +2,10 @@ package dev.cordis.core;
 
 import dev.cordis.core.runtime.Context;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * 插件:cordis 里的“组件”。
@@ -32,10 +35,10 @@ public interface Plugin {
     }
 
     /**
-     * Dependency declarations with optional per-service interception metadata.
+     * 依赖声明,可附带每个服务的拦截元数据(见 {@code injections} 键值)。
      */
-    default java.util.Map<String, Object> injections() {
-        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+    default Map<String, Object> injections() {
+        Map<String, Object> result = new LinkedHashMap<>();
         for (String name : inject()) result.put(name, null);
         return result;
     }
@@ -63,7 +66,7 @@ public interface Plugin {
     /**
      * 用一个 lambda 快速包出一个插件。
      */
-    static Plugin of(String name, List<String> inject, java.util.function.BiFunction<Context, Object, Object> body) {
+    static Plugin of(String name, List<String> inject, BiFunction<Context, Object, Object> body) {
         return new Plugin() {
             @Override
             public String name() {

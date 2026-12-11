@@ -22,6 +22,7 @@ public class ValidationException extends CordisException {
         }
     }
 
+    /** 本次校验发现的全部问题。 */
     private final List<Issue> issues;
 
     public ValidationException(List<Issue> issues) {

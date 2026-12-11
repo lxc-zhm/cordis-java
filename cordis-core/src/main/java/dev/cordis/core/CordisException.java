@@ -24,6 +24,7 @@ public class CordisException extends RuntimeException {
         /** 隔离域调整失败。 */
         REALM_ERROR("isolation realm error");
 
+        /** 该错误码默认的英文提示语。 */
         public final String message;
 
         Code(String message) {
@@ -31,6 +32,7 @@ public class CordisException extends RuntimeException {
         }
     }
 
+    /** 本异常对应的错误码。 */
     private final Code code;
 
     public CordisException(Code code) {

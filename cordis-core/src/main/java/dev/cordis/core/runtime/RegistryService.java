@@ -18,9 +18,12 @@ import java.util.Map;
  */
 public final class RegistryService {
 
+    /** 所属根上下文(预留:当前仅用于构造)。 */
     @SuppressWarnings("unused")
     private final Context root;
+    /** 插件 → 运行时记录(保持注册顺序)。 */
     private final Map<Plugin, PluginRuntime> internal = new LinkedHashMap<>();
+    /** 实例编号发号器。 */
     private int counter = 0;
 
     RegistryService(Context root) {
@@ -80,7 +83,7 @@ public final class RegistryService {
      */
     public void deleteAll() {
         List<Fiber> fibers = root.atomic(() -> internal.values().stream().flatMap(runtime -> List.copyOf(runtime.fibers).stream()).toList());
-        // Issue every retirement before waiting, so dependencies can drain without order constraints.
+        // 先发起全部卸载再统一等待,依赖排空不受顺序约束。
         var tasks = fibers.stream().map(Fiber::disposeAsync).map(java.util.concurrent.CompletionStage::toCompletableFuture)
                 .toArray(java.util.concurrent.CompletableFuture[]::new);
         if (!root.inRuntime()) dev.cordis.core.effect.Stages.join(java.util.concurrent.CompletableFuture.allOf(tasks));

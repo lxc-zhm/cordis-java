@@ -11,24 +11,36 @@ import java.util.concurrent.*;
 import java.time.Duration;
 
 /**
- * Watch source trees, debounce edits, compile fresh generations, and atomically restore on failure.
+ * 监听源码目录、防抖编辑、编译新一代,失败时原子回滚。
  */
 public final class HotReloadService implements AutoCloseable {
+    /** 配置加载器:重载事务(卸旧装新)在这里执行。 */
     private final ComponentLoader loader;
+    /** 源码模块解析器:编译与新一代管理。 */
     private final JavaModuleResolver resolver;
+    /** 文件系统监听服务。 */
     private final WatchService watcher;
+    /** 监听的目录登记:WatchKey → 目录(新增子目录也会注册进来)。 */
     private final Map<WatchKey, Path> directories = new ConcurrentHashMap<>();
+    /** 防抖窗口内累积的变更 .java 文件。 */
     private final Set<Path> changed = ConcurrentHashMap.newKeySet();
+    /** 防抖调度线程(daemon,单线程)。 */
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "cordis-hmr");
         t.setDaemon(true);
         return t;
     });
+    /** 防抖间隔(毫秒)。 */
     private final long debounceMillis;
+    /** 监听循环线程:阻塞在 WatchService 上。 */
     private final Thread thread;
+    /** 登记在根上下文上的所有权效应:根卸载时停止监听。 */
     private final Disposable ownership;
+    /** 当前挂起的防抖任务(新变更到来时重置)。 */
     private ScheduledFuture<?> scheduled;
+    /** 已关闭。 */
     private volatile boolean closed;
+    /** 声明为 external 的文件:变化时不热换,只发出 hmr/restart-required。 */
     private final Set<Path> externals;
 
     public HotReloadService(ComponentLoader loader, JavaModuleResolver resolver, Duration debounce) throws IOException {
@@ -103,11 +115,12 @@ public final class HotReloadService implements AutoCloseable {
         }, debounceMillis, TimeUnit.MILLISECONDS);
     }
 
+    /** 一次换下来的旧插件备份:loader/id/旧插件/新候选,恢复与诊断用。 */
     private record Saved(ComponentLoader loader, String id, Plugin old, Plugin fresh) {
     }
 
     /**
-     * Compile/import first, drain all old instances, then install all candidates.
+     * 先编译并引入全部候选,排空所有旧实例,再安装候选。
      */
     public synchronized void reloadNow() throws Exception {
         if (closed) throw new IllegalStateException("HMR is closed");

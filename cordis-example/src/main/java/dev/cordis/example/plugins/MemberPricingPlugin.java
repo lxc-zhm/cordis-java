@@ -5,7 +5,7 @@ import dev.cordis.example.domain.Commerce.*;
 import dev.cordis.example.service.PricingPolicy;
 import java.math.*;
 
-/** New release: GOLD members receive a configurable discount above a minimum spend. */
+/** 新上线的促销:GOLD 会员达到最低消费后享受可配置折扣。 */
 public final class MemberPricingPlugin extends StandardPricingPlugin {
     @Override public String name() { return "member-pricing"; }
     @Override public Object apply(Context ctx, Object config) {

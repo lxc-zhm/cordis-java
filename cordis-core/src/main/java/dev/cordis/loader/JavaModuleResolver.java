@@ -11,15 +11,21 @@ import java.util.*;
 import java.util.regex.*;
 
 /**
- * Source-directory modules compiled as an isolated generation with the current JDK.
- * Core Cordis API classes come from the host classloader; source classes come from the generation.
+ * 把源码目录用当前 JDK 编译成独立的一代加载器。
+ * Cordis 核心 API 类来自宿主 ClassLoader;源码类来自这一代。
  */
 public final class JavaModuleResolver implements PluginResolver, ModuleGraph, AutoCloseable {
+    /** 源码根目录。 */
     private final Path sourceRoot;
+    /** 编译用 classpath(默认取宿主 classpath,可显式传入)。 */
     private final String classpath;
+    /** 历代编译产物:保留到 close,支持回滚与延迟类加载。 */
     private final List<Generation> generations = new ArrayList<>();
+    /** 当前生效的一代。 */
     private Generation current;
+    /** 事务中待提交的新一代(beginReload 编译,commit 生效或放弃丢弃)。 */
     private Generation pending;
+    /** 已关闭。 */
     private boolean closed;
 
     public JavaModuleResolver(Path sourceRoot) throws IOException {
@@ -77,7 +83,7 @@ public final class JavaModuleResolver implements PluginResolver, ModuleGraph, Au
     }
 
     /**
-     * Compile and initialize all sources before the transaction changes any fiber.
+     * 先编译并初始化全部源码,再让事务改动任何 fiber。
      */
     public synchronized Transaction beginReload() throws Exception {
         if (closed || pending != null) throw new IllegalStateException("Resolver closed or reload already running");
@@ -86,7 +92,9 @@ public final class JavaModuleResolver implements PluginResolver, ModuleGraph, Au
     }
 
     public final class Transaction implements AutoCloseable {
+        /** 本事务编译出的新一代。 */
         private final Generation generation;
+        /** 事务是否已结束(commit 或放弃都算)。 */
         private boolean finished;
 
         private Transaction(Generation generation) {
@@ -137,7 +145,7 @@ public final class JavaModuleResolver implements PluginResolver, ModuleGraph, Au
             Source source = sources.get(canonical(url));
             if (source == null) return Set.of();
             Set<String> dependencies = new LinkedHashSet<>();
-            // Conservative source reference graph. Extra edges cause extra reloads, never stale class reuse.
+            // 保守的源码引用图:多连边只会多触发重载,绝不会复用陈旧类。
             for (var entry : sources.entrySet()) {
                 if (entry.getValue() == source) continue;
                 String name = entry.getValue().name();
@@ -189,9 +197,13 @@ public final class JavaModuleResolver implements PluginResolver, ModuleGraph, Au
     }
 
     private static final class Generation implements AutoCloseable {
+        /** 本代编译产物的临时目录(close 时删除)。 */
         final Path output;
+        /** 本代独立的 ClassLoader:Cordis API 委托宿主,源码类只认本代。 */
         final URLClassLoader classes;
+        /** url → 源文件(依赖图与陈旧检测用)。 */
         final Map<String, Source> sources;
+        /** url → 已实例化的插件(同一代内复用,避免重复装载)。 */
         final Map<String, Plugin> plugins = new HashMap<>();
 
         Generation(Path output, URLClassLoader classes, Map<String, Source> sources) {
@@ -225,7 +237,7 @@ public final class JavaModuleResolver implements PluginResolver, ModuleGraph, Au
     }
 
     /**
-     * Close only after disposing all fibers loaded from this resolver.
+     * 必须等本解析器加载的所有 fiber 都撤销完,才能关闭。
      */
     @Override
     public synchronized void close() throws IOException {

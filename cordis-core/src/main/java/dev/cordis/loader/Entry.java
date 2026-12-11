@@ -66,11 +66,17 @@ public final class Entry {
     }
 
     public static final class Builder {
+        /** 条目 id(见 {@link Entry#id})。 */
         private final String id;
+        /** 插件模块地址(见 {@link Entry#url})。 */
         private final String url;
+        /** 隔离声明(累积)。 */
         private final Map<String, Object> isolate = new LinkedHashMap<>();
+        /** 拦截声明(累积)。 */
         private final Map<String, Object> intercept = new LinkedHashMap<>();
+        /** 插件配置。 */
         private Object config;
+        /** 是否停用。 */
         private boolean disabled;
 
         Builder(String id, String url) {

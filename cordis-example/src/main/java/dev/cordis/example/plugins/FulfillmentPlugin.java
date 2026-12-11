@@ -7,7 +7,7 @@ import dev.cordis.example.persistence.CommerceDatabase;
 import dev.cordis.example.service.FulfillmentService;
 import java.util.List;
 
-/** Event subscription is reverted on unload; the durable outbox is replayed on the next activation. */
+/** 卸载时撤销事件订阅;持久化 outbox 在下次激活时重放。 */
 public final class FulfillmentPlugin implements Plugin {
     @Override public List<String> inject() { return List.of("database"); }
     @Override public Object apply(Context ctx, Object config) {

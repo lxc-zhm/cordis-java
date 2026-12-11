@@ -8,7 +8,7 @@ import java.nio.file.*;
 import java.util.*;
 
 /**
- * YAML (including JSON) configuration I/O, with safe tags and atomic write-back.
+ * YAML(含 JSON)配置读写:安全构造器,原子回写。
  */
 public final class ConfigFile {
     private ConfigFile() {
@@ -63,7 +63,7 @@ public final class ConfigFile {
         Files.createDirectories(target.getParent());
         DumperOptions options = new DumperOptions();
         options.setDefaultFlowStyle(target.toString().endsWith(".json") ? DumperOptions.FlowStyle.FLOW : DumperOptions.FlowStyle.BLOCK);
-        // JSON is emitted explicitly: YAML flow style alone does not guarantee JSON quoting.
+        // 显式输出 JSON:仅靠 YAML flow 风格不能保证符合 JSON 的引号规则。
         String text = target.toString().endsWith(".json") ? json(serialize(entries)) : new Yaml(options).dump(serialize(entries));
         Path temporary = Files.createTempFile(target.getParent(), ".cordis-", ".tmp");
         try {
